@@ -160,6 +160,9 @@ def cancel_sale(*, key, user_id, sale_id, reason, restock=False):
         sale = session.scalar(select(Sale).where(Sale.id == sale_id).with_for_update(of=Sale))
         if not sale:
             raise DomainError("La venta no existe.")
+        from app.services.current_data import assert_current_history
+
+        assert_current_history(session, sale.operation_id)
         if session.scalar(select(SaleCancellation.id).where(SaleCancellation.sale_id == sale_id)):
             raise DomainError("La venta ya está cancelada.")
         if restock:

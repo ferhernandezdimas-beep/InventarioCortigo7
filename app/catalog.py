@@ -12,6 +12,7 @@ from app.extensions import db
 from app.forms import CategoryForm, IngredientForm, PresentationForm, SupplierForm
 from app.models import AuditLog, Category, Ingredient, Lot, Movement, Presentation, Supplier, Unit
 from app.permissions import permission_required
+from app.services.current_data import current_catalog
 from app.services.queries import ingredient_choices, inventory_query
 
 bp = Blueprint("catalog", __name__, url_prefix="/catalogos")
@@ -67,7 +68,9 @@ def ingredients():
         rows=rows,
         page=page,
         total=total,
-        categories=db.session.scalars(select(Category).order_by(Category.name)).all(),
+        categories=db.session.scalars(
+            select(Category).where(current_catalog(Category, "category")).order_by(Category.name)
+        ).all(),
     )
 
 
@@ -115,7 +118,10 @@ def ingredient_form(item_id=None):
     )
     form = IngredientForm(obj=item)
     form.category_id.choices = [
-        (c.id, c.name) for c in db.session.scalars(select(Category).order_by(Category.name))
+        (c.id, c.name)
+        for c in db.session.scalars(
+            select(Category).where(current_catalog(Category, "category")).order_by(Category.name)
+        )
     ]
     form.unit_id.choices = [
         (u.id, f"{u.name} ({u.symbol})") for u in db.session.scalars(select(Unit).order_by(Unit.id))
@@ -211,6 +217,7 @@ def categories(item_id=None):
     items = db.session.execute(
         select(Category, func.count(Ingredient.id))
         .outerjoin(Ingredient, Ingredient.category_id == Category.id)
+        .where(current_catalog(Category, "category"))
         .group_by(Category.id)
         .order_by(Category.name)
     ).all()
@@ -235,7 +242,9 @@ def categories(item_id=None):
 @bp.get("/proveedores")
 @permission_required("catalog.read")
 def suppliers():
-    items = db.session.scalars(select(Supplier).order_by(Supplier.name)).all()
+    items = db.session.scalars(
+        select(Supplier).where(current_catalog(Supplier, "supplier")).order_by(Supplier.name)
+    ).all()
     return render_template("catalog/suppliers.html", items=items)
 
 
@@ -294,6 +303,7 @@ def presentations(item_id=None):
         select(Presentation, Ingredient.name, Unit.symbol)
         .join(Ingredient, Presentation.ingredient_id == Ingredient.id)
         .join(Unit, Ingredient.unit_id == Unit.id)
+        .where(current_catalog(Presentation, "presentation"))
         .order_by(Ingredient.name)
     ).all()
     rows = [

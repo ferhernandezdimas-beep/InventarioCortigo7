@@ -177,6 +177,9 @@ def reverse_receipt(*, key, user_id, operation_id, reason):
         )
         if not original or original.kind != "receipt":
             raise DomainError("Solo se pueden revertir recepciones de mercancía.")
+        from app.services.current_data import assert_current_history
+
+        assert_current_history(session, original.id)
         if session.scalar(select(Operation.id).where(Operation.reverses_id == original.id)):
             raise DomainError("La recepción ya fue revertida.")
         lots = session.scalars(

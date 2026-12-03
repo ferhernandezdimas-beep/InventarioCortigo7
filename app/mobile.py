@@ -34,6 +34,7 @@ from app.models import (
     utcnow,
 )
 from app.permissions import PERMISSIONS, ROLES
+from app.services.current_data import current_catalog, current_operation
 from app.services.inventory import ConcurrencyError, issue, receive
 from app.services.numbers import DomainError, decimal_value
 from app.services.queries import inventory_query
@@ -230,7 +231,11 @@ def snapshot(session, user):
     if "catalog.read" in permissions:
         result["categories"] = [
             dict(id=c.id, name=c.name)
-            for c in session.scalars(select(Category).order_by(Category.name))
+            for c in session.scalars(
+                select(Category)
+                .where(current_catalog(Category, "category"))
+                .order_by(Category.name)
+            )
         ]
         result["units"] = [
             dict(id=u.id, name=u.name, symbol=u.symbol)
@@ -273,7 +278,9 @@ def snapshot(session, user):
         result["suppliers"] = [
             dict(id=s.id, name=s.name)
             for s in session.scalars(
-                select(Supplier).where(Supplier.active.is_(True)).order_by(Supplier.name)
+                select(Supplier)
+                .where(Supplier.active.is_(True), current_catalog(Supplier, "supplier"))
+                .order_by(Supplier.name)
             )
         ]
         result["presentations"] = [
@@ -283,14 +290,21 @@ def snapshot(session, user):
                 name=p.name,
                 base_quantity=str(p.base_quantity),
             )
-            for p in session.scalars(select(Presentation).order_by(Presentation.id))
+            for p in session.scalars(
+                select(Presentation)
+                .where(current_catalog(Presentation, "presentation"))
+                .order_by(Presentation.id)
+            )
         ]
         result["operations"] = [
             dict(
                 id=str(op.id), kind=op.kind, reason=op.reason, created_at=op.created_at.isoformat()
             )
             for op in session.scalars(
-                select(Operation).order_by(Operation.created_at.desc(), Operation.id).limit(100)
+                select(Operation)
+                .where(current_operation(Operation.id))
+                .order_by(Operation.created_at.desc(), Operation.id)
+                .limit(100)
             )
         ]
     if "sales.write" in permissions or "recipes.read" in permissions:
@@ -326,7 +340,12 @@ def snapshot(session, user):
                 ]
             result["products"].append(product)
     if "sales.read" in permissions:
-        statement = select(Sale).order_by(Sale.created_at.desc(), Sale.id).limit(100)
+        statement = (
+            select(Sale)
+            .where(current_operation(Sale.operation_id))
+            .order_by(Sale.created_at.desc(), Sale.id)
+            .limit(100)
+        )
         if "sales.cancel" not in permissions:
             statement = statement.where(Sale.user_id == user.id)
         result["sales"] = [

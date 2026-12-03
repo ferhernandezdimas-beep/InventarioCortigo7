@@ -14,6 +14,7 @@ from app.forms import IssueForm, ReceiptForm, ReverseForm
 from app.models import Allocation, Ingredient, Lot, Movement, Operation, Presentation, Supplier
 from app.permissions import can, permission_required
 from app.services.adjustments import record_count, record_waste
+from app.services.current_data import current_catalog, current_operation
 from app.services.inventory import issue, receive, reverse_issue
 from app.services.numbers import DomainError, decimal_value
 from app.services.queries import ingredient_choices, inventory_query
@@ -69,7 +70,9 @@ def receipt(draft_id=None):
     form.supplier_id.choices = [(0, "Sin proveedor registrado")] + [
         (s.id, s.name)
         for s in db.session.scalars(
-            select(Supplier).where(Supplier.active.is_(True)).order_by(Supplier.name)
+            select(Supplier)
+            .where(Supplier.active.is_(True), current_catalog(Supplier, "supplier"))
+            .order_by(Supplier.name)
         )
     ]
     choices = ingredient_choices()
@@ -205,7 +208,9 @@ def lots():
     from app.settings import expiry_days
 
     today = datetime.now(ZoneInfo("America/Mexico_City")).date()
-    statement = select(Lot).order_by(Lot.received_at, Lot.id)
+    statement = (
+        select(Lot).where(current_operation(Lot.operation_id)).order_by(Lot.received_at, Lot.id)
+    )
     search = request.args.get("q", "").strip()[:150]
     if search:
         statement = statement.join(Ingredient, Ingredient.id == Lot.ingredient_id).where(
@@ -235,7 +240,11 @@ def lots():
 def movements():
     page = max(1, request.args.get("page", 1, type=int))
     items = db.session.scalars(
-        select(Movement).order_by(Movement.id.desc()).offset((page - 1) * 50).limit(51)
+        select(Movement)
+        .where(current_operation(Movement.operation_id))
+        .order_by(Movement.id.desc())
+        .offset((page - 1) * 50)
+        .limit(51)
     ).all()
     return render_template(
         "inventory/movements.html", items=items[:50], more=len(items) > 50, page=page
@@ -394,3 +403,14 @@ def receipt_reverse(operation_id):
     else:
         flash("Captura un motivo válido de corrección.", "danger")
     return redirect(url_for("inventory.operation", operation_id=operation_id))
+
+
+@bp.get("/cargas-reales")
+@permission_required("imports")
+def real_loads():
+    from app.transition_models import InventoryTransition
+
+    items = db.session.scalars(
+        select(InventoryTransition).order_by(InventoryTransition.created_at.desc()).limit(10)
+    ).all()
+    return render_template("inventory/real_loads.html", items=items)

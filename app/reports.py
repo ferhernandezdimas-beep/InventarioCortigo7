@@ -9,6 +9,7 @@ from app.commerce_models import Sale, SaleCancellation
 from app.extensions import db
 from app.models import Movement, Operation
 from app.permissions import permission_required
+from app.services.current_data import current_operation
 from app.services.numbers import DomainError
 from app.services.reporting import MAX_EXPORT, REPORTS, export_response, warehouse_report
 from app.settings import expiry_days
@@ -41,7 +42,9 @@ def period():
 @permission_required("reports")
 def index():
     start, end, since, until = period()
-    base = select(Sale).where(Sale.created_at >= since, Sale.created_at < until)
+    base = select(Sale).where(
+        current_operation(Sale.operation_id), Sale.created_at >= since, Sale.created_at < until
+    )
     total_rows = db.session.scalar(select(func.count()).select_from(base.subquery()))
     page = max(1, request.args.get("page", 1, type=int))
     valid = SaleCancellation.id.is_(None)
@@ -53,13 +56,18 @@ def index():
             func.count(case((valid & Sale.cost.is_(None), 1))).label("unknown"),
         )
         .outerjoin(SaleCancellation, SaleCancellation.sale_id == Sale.id)
-        .where(Sale.created_at >= since, Sale.created_at < until)
+        .where(
+            current_operation(Sale.operation_id), Sale.created_at >= since, Sale.created_at < until
+        )
     ).one()
     waste = db.session.scalar(
         select(func.coalesce(func.sum(Movement.cost), 0))
         .join(Operation)
         .where(
-            Operation.kind == "waste", Operation.created_at >= since, Operation.created_at < until
+            current_operation(Operation.id),
+            Operation.kind == "waste",
+            Operation.created_at >= since,
+            Operation.created_at < until,
         )
     )
     format = request.args.get("format")

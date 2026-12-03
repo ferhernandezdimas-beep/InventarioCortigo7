@@ -290,6 +290,9 @@ def issue(*, key, user_id, lines, reason):
 
 def restore_movements(session, operation_id, op_id):
     """Restore historical allocations inside the caller transaction."""
+    from app.services.current_data import assert_current_history
+
+    assert_current_history(session, operation_id)
     movements = list(
         session.scalars(
             select(Movement)

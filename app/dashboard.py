@@ -10,6 +10,7 @@ from app.commerce_models import Sale, SaleCancellation
 from app.extensions import db
 from app.models import Lot, Movement, Operation
 from app.permissions import can, permission_required
+from app.services.current_data import current_operation
 from app.services.queries import inventory_query
 from app.settings import expiry_days
 
@@ -24,7 +25,9 @@ def index():
     sales_query = (
         select(Sale)
         .outerjoin(SaleCancellation, SaleCancellation.sale_id == Sale.id)
-        .where(sale_date == today, SaleCancellation.id.is_(None))
+        .where(
+            current_operation(Sale.operation_id), sale_date == today, SaleCancellation.id.is_(None)
+        )
     )
     if not can("sales.cancel"):
         sales_query = sales_query.where(Sale.user_id == current_user.id)
@@ -46,13 +49,18 @@ def index():
         )
     )
     recent = db.session.scalars(
-        select(Operation).order_by(Operation.created_at.desc()).limit(6)
+        select(Operation)
+        .where(current_operation(Operation.id))
+        .order_by(Operation.created_at.desc())
+        .limit(6)
     ).all()
     start = today - timedelta(days=6)
     local_date = func.date(func.timezone("America/Mexico_City", Operation.created_at))
     counts = dict(
         db.session.execute(
-            select(local_date, func.count()).where(local_date >= start).group_by(local_date)
+            select(local_date, func.count())
+            .where(current_operation(Operation.id), local_date >= start)
+            .group_by(local_date)
         ).all()
     )
     chart = {
@@ -67,6 +75,7 @@ def index():
         )
         .join(Operation)
         .where(
+            current_operation(Operation.id),
             Operation.kind.in_(["issue", "sale", "waste", "reversal", "sale_cancel"]),
             local_date == today,
         )

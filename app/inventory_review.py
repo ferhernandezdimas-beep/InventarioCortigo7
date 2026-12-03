@@ -16,7 +16,7 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy import func, select
 
 from app.commerce_models import Sale
-from app.extensions import db
+from app.extensions import csrf, db
 from app.models import Allocation, Ingredient, Lot, Movement, Operation, User
 
 bp = Blueprint("inventory_review", __name__, url_prefix="/api/maintenance/inventory-review")
@@ -148,3 +148,37 @@ def review():
             for op in operations
         ],
     )
+
+
+@bp.post("/apply")
+@csrf.exempt
+def apply_counts():
+    config = capability()
+    if not config:
+        return jsonify(error="not_found"), 404
+    authorization = request.headers.get("Authorization", "")
+    token = authorization[7:] if authorization.startswith("Bearer ") else ""
+    if (
+        not token
+        or len(token) > 256
+        or not hmac.compare_digest(
+            hashlib.sha256(token.encode()).hexdigest(), config["token_sha256"]
+        )
+    ):
+        return jsonify(error="unauthorized"), 401
+    data = request.get_json(silent=True)
+    from app.services.inventory_transition import apply_transition, manifest_digest
+    from app.services.numbers import DomainError
+
+    if (
+        not isinstance(data, dict)
+        or not config.get("apply_manifest_sha256")
+        or not hmac.compare_digest(manifest_digest(data), config["apply_manifest_sha256"])
+        or data.get("source_sha256") != config.get("source_sha256")
+    ):
+        return jsonify(error="La capacidad no autoriza este manifiesto."), 403
+    try:
+        result = apply_transition(data, config["protected_name"])
+        return jsonify(result)
+    except DomainError as error:
+        return jsonify(error=str(error)), 422

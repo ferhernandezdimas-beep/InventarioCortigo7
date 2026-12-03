@@ -9,6 +9,7 @@ from app.commerce_forms import CancellationForm, SaleForm
 from app.commerce_models import MenuItem, Sale
 from app.extensions import db
 from app.permissions import can, permission_required
+from app.services.current_data import current_operation
 from app.services.numbers import DomainError
 from app.services.recipes import estimate_recipe, latest_recipe
 from app.services.sales import cancel_sale, confirm_sale, quote_cart
@@ -87,7 +88,9 @@ def quote():
 @permission_required("sales.read")
 def sales():
     page = max(1, request.args.get("page", 1, type=int))
-    statement = select(Sale).order_by(Sale.created_at.desc())
+    statement = (
+        select(Sale).where(current_operation(Sale.operation_id)).order_by(Sale.created_at.desc())
+    )
     if not can("sales.cancel"):
         statement = statement.where(Sale.user_id == current_user.id)
     items = db.session.scalars(statement.offset((page - 1) * 30).limit(31)).all()

@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 
 from app.commerce_models import MenuItem
 from app.models import Ingredient, Lot, Movement, Operation
+from app.services.current_data import current_catalog, current_operation
 from app.services.numbers import DomainError
 from app.services.queries import inventory_query
 from app.services.recipes import estimate_recipe, latest_recipe
@@ -98,7 +99,9 @@ def warehouse_report(session, *, kind, since, until, search="", status="", expir
                 ]
             )
     elif kind == "lots":
-        statement = select(Lot).order_by(Lot.received_at, Lot.id)
+        statement = (
+            select(Lot).where(current_operation(Lot.operation_id)).order_by(Lot.received_at, Lot.id)
+        )
         if search:
             statement = statement.join(Ingredient, Ingredient.id == Lot.ingredient_id).where(
                 Ingredient.name.ilike(f"%{search}%")
@@ -149,7 +152,9 @@ def warehouse_report(session, *, kind, since, until, search="", status="", expir
             for lot in source
         ]
     elif kind == "costs":
-        statement = select(MenuItem).order_by(MenuItem.name)
+        statement = (
+            select(MenuItem).where(current_catalog(MenuItem, "menu_item")).order_by(MenuItem.name)
+        )
         if search:
             statement = statement.where(MenuItem.name.ilike(f"%{search}%"))
         source = session.scalars(statement.limit(1001)).all()
@@ -186,6 +191,7 @@ def warehouse_report(session, *, kind, since, until, search="", status="", expir
             select(Movement)
             .join(Operation, Operation.id == Movement.operation_id)
             .where(
+                current_operation(Operation.id),
                 Operation.kind.in_(kinds),
                 Operation.created_at >= since,
                 Operation.created_at < until,

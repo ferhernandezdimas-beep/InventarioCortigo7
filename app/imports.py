@@ -14,6 +14,7 @@ from app.extensions import db
 from app.forms import SpanishForm
 from app.models import Category
 from app.permissions import permission_required
+from app.services.current_data import current_catalog
 from app.services.imports import FIELDS, confirm_import, preview_book, upload_book, workbook_info
 from app.services.numbers import DomainError
 from app.services.xlsx import workbook_bytes
@@ -92,7 +93,9 @@ def mapping(job_id):
     form.sheet.choices = [(name, name) for name in sheets]
     form.default_category_id.choices = [(0, "Usar la columna Categoría")] + [
         (category.id, category.name)
-        for category in db.session.scalars(select(Category).order_by(Category.name))
+        for category in db.session.scalars(
+            select(Category).where(current_catalog(Category, "category")).order_by(Category.name)
+        )
     ]
     options = [(-1, "No importar esta columna")] + [
         (i, f"{i + 1}. {label or 'Sin encabezado'}") for i, label in enumerate(headers)

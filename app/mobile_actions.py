@@ -21,6 +21,7 @@ from app.mobile import authenticated, body, database_error, failure, http_error
 from app.mobile_models import MobileAction
 from app.models import AuditLog, Category, Ingredient, Presentation, Supplier, Unit, User, utcnow
 from app.permissions import PERMISSIONS
+from app.services.current_data import current_catalog
 from app.services.numbers import DomainError, decimal_value
 
 bp = Blueprint("mobile_actions", __name__, url_prefix="/api/mobile/v1")
@@ -154,19 +155,32 @@ def execute_action():
         form = form_type(formdata=formdata, meta={"csrf": False})
         if model is Ingredient:
             form.category_id.choices = [
-                (c.id, c.name) for c in db.session.scalars(select(Category).order_by(Category.name))
+                (c.id, c.name)
+                for c in db.session.scalars(
+                    select(Category)
+                    .where(current_catalog(Category, "category"))
+                    .order_by(Category.name)
+                )
             ]
             form.unit_id.choices = [
                 (u.id, u.symbol) for u in db.session.scalars(select(Unit).order_by(Unit.id))
             ]
             form.supplier_id.choices = [(0, "Sin proveedor")] + [
                 (s.id, s.name)
-                for s in db.session.scalars(select(Supplier).where(Supplier.active.is_(True)))
+                for s in db.session.scalars(
+                    select(Supplier).where(
+                        Supplier.active.is_(True), current_catalog(Supplier, "supplier")
+                    )
+                )
             ]
         elif model is Presentation:
             form.ingredient_id.choices = [
                 (i.id, i.name)
-                for i in db.session.scalars(select(Ingredient).where(Ingredient.active.is_(True)))
+                for i in db.session.scalars(
+                    select(Ingredient).where(
+                        Ingredient.active.is_(True), current_catalog(Ingredient, "ingredient")
+                    )
+                )
             ]
         if not form.validate():
             messages = [

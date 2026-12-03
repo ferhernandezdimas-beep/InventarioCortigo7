@@ -10,6 +10,7 @@ from app.commerce_models import MenuItem, RecipeVersion
 from app.extensions import db
 from app.models import Unit
 from app.permissions import permission_required
+from app.services.current_data import current_catalog
 from app.services.numbers import DomainError
 from app.services.queries import ingredient_choices
 from app.services.recipes import estimate_recipe, latest_recipe, save_recipe
@@ -20,7 +21,9 @@ bp = Blueprint("recipes", __name__, url_prefix="/operacion")
 @bp.get("/platillos")
 @permission_required("recipes.read")
 def index():
-    statement = select(MenuItem).order_by(MenuItem.name)
+    statement = (
+        select(MenuItem).where(current_catalog(MenuItem, "menu_item")).order_by(MenuItem.name)
+    )
     search = request.args.get("q", "").strip()[:150]
     if search:
         statement = statement.where(MenuItem.name.ilike(f"%{search}%"))

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Carga real e incidencias{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">TRAZABILIDAD DEL INVENTARIO</span><h1>Carga real e incidencias</h1><p>Conteos del documento aplicados como saldo vigente. Las ubicaciones se identifican en el nombre y la categoría de cada insumo.</p></div><a class="btn btn-outline-secondary" href="{{ url_for('inventory.index') }}">Volver al inventario</a></div>
+{% for item in items %}
+<section class="panel mb-4"><div class="panel-heading"><h2>{{ item.result.imported }} insumos incorporados</h2><span>{{ item.created_at|localtime }}</span></div>
+<div class="p-4"><p>Se conservó el historial del usuario protegido. Las operaciones anteriores retiradas permanecen archivadas con sus dependencias para mantener la trazabilidad.</p><p><strong>Referencia:</strong> {{ item.id }}</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>Ubicación</th><th>Insumos</th></tr></thead><tbody>{% for area,count in item.result.by_area.items() %}<tr><td>{{ {'central':'Almacén central','kitchen':'Cocina · materias primas','prepared':'Cocina · subrecetas','bar_store':'Almacén de bar','bar_counter':'Barra de bar'}.get(area,area) }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+<h3>Registros pendientes: {{ item.result.pending|length }}</h3><p>Estos renglones no se incorporaron a las existencias. Un dato vacío no equivale a cero. Revisa el documento con el responsable y registra la corrección mediante los formularios de catálogo y conteo.</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>Hoja</th><th>Fila</th><th>Artículo</th><th>Unidad original</th><th>Conteo original</th><th>Motivo</th></tr></thead><tbody>{% for row in item.result.pending %}<tr><td>{{ row.sheet }}</td><td>{{ row.row }}</td><td>{{ row.name }}</td><td>{{ row.unit or 'Sin unidad' }}</td><td>{{ row.quantity if row.quantity is not none else 'Sin conteo' }}</td><td>{{ row.error }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="text-muted">Las aperturas se registran en la fecha de carga, con costos disponibles del documento y sin inventar compras, caducidades o precios de venta.</p></div></section>
+{% else %}<section class="panel p-4"><p>No se ha realizado una carga de inventario real.</p></section>{% endfor %}
+{% endblock %}
