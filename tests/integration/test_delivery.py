@@ -163,11 +163,12 @@ def test_duplicate_ingredients_and_missing_columns_are_reported(app, seeded):
 def test_existing_catalog_is_not_overwritten_and_file_reimport_is_rejected(app, seeded):
     with app.app_context():
         rows = [[" CEBOLLA de prueba ", "kg", "Nueva categoría no aplicada", "100", "500"]]
-        job_id = mapped(seeded, rows)
+        content = book(rows)
+        job_id = mapped(seeded, rows, content=content)
         confirm_import(user_id=seeded["user"], job_id=job_id)
         ingredient = db.session.get(Ingredient, seeded["ingredient"])
         assert ingredient.category_id == seeded["category"] and ingredient.reference_cost is None
-        duplicate = mapped(seeded, rows)
+        duplicate = mapped(seeded, rows, content=content)
         with pytest.raises(DomainError, match="ya fueron importados"):
             confirm_import(user_id=seeded["user"], job_id=duplicate)
         assert db.session.scalar(select(func.count(Lot.id))) == 0
